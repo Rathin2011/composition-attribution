@@ -94,39 +94,42 @@ def on_landmark():
 
 
 def removal():
-    d = json.loads((config.RESULTS / "remove_tv.json").read_text())
-    C = d["conditions"]
+    d = json.loads((config.RESULTS / "remove_tv_answers_cities.json").read_text())
+    S = d["shares"]
     rows = [("none", "nothing removed"), ("random", "random direction")] + [(k, NAMES[k]) for k in NAMES]
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6), sharey=True)
-    h = 0.36
+    classes = [("capital", "true capital", BLUE), ("country", "landmark's country", ORANGE),
+               ("place", "another place in the country", "#00a888"), ("rest", "other", "#d9d9d9")]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), sharey=True)
     for ax, mode, title in ((axes[0], "mean", "set to its no-example mean"),
                             (axes[1], "zero", "set to zero (projected out)")):
         for i, (key, _) in enumerate(reversed(rows)):
-            c = C["none"] if key == "none" else C[f"{key}|{mode}"]
-            for j, (cls, color) in enumerate((("capital", BLUE), ("country", ORANGE))):
-                v = 100 * c["shares"][cls]
-                y = i + (0.5 - j) * (h + 0.04)
-                ax.barh(y, v, height=h, color=color, zorder=2)
-                ax.text(v + 1, y, f"{v:.0f}", va="center", fontsize=8, color=TEXT2)
+            c = S["none"] if key == "none" else S[f"{key}|{mode}"]
+            c = {**c, "place": c["city"] + c["country_city"],
+                 "rest": c["repeats_landmark"] + c["other_capital"] + c["other"]}
+            left = 0.0
+            for cls, _, color in classes:
+                v = 100 * c[cls]
+                ax.barh(i, v, left=left, height=0.62, color=color, edgecolor="white", linewidth=1.5, zorder=2)
+                if v >= 7:
+                    ax.text(left + v / 2, i, f"{v:.0f}", ha="center", va="center", fontsize=8,
+                            color="white" if cls in ("capital", "country") else TEXT)
+                left += v
         ax.set_title(title, loc="left", fontsize=10, color=TEXT)
-        ax.set_xlim(0, 70)
+        ax.set_xlim(0, 100)
         ax.set_xlabel("share of answers (%)", fontsize=9.5, color=TEXT)
-        for sp in ("top", "right", "left"):
+        for sp in ("top", "right", "left", "bottom"):
             ax.spines[sp].set_visible(False)
-        ax.spines["bottom"].set_color(TEXT2)
         ax.tick_params(colors=TEXT2, length=0)
-        ax.xaxis.grid(True, color=GRID, linewidth=0.8)
-        ax.set_axisbelow(True)
     axes[0].set_yticks(range(len(rows)), [lab for _, lab in reversed(rows)], fontsize=9.5, color=TEXT)
     fig.suptitle("Removing the landmark → capital task vector turns capital answers into country answers",
                  x=0.01, ha="left", fontsize=12, color=TEXT, y=0.985)
-    fig.text(0.01, 0.915, f"Ten landmark → capital examples + a test landmark ({d['n_test']} landmarks). Each task vector's "
-             f"direction removed at the final token, layers {d['remove_from_layer']}–31.",
-             fontsize=8.5, color=TEXT2)
-    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in (BLUE, ORANGE)]
-    fig.legend(handles, ["true capital", "landmark's country"], frameon=False, fontsize=9, ncol=2,
-               loc="lower left", bbox_to_anchor=(0.01, 0.0), labelcolor=TEXT)
-    fig.tight_layout(rect=(0, 0.06, 1, 0.92))
+    fig.text(0.01, 0.885, f"Ten landmark → capital examples + a test landmark ({d['n_test']} landmarks). Each task vector's "
+             "direction removed at the final token, layers 8–31.\n“Another place in the country”: "
+             "the landmark's own city, or an answer the model places in the landmark's country (asked with ten city → country examples).", fontsize=8, color=TEXT2)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for _, _, c in classes]
+    fig.legend(handles, [l for _, l, _ in classes], frameon=False, fontsize=9, ncol=4, loc="lower left",
+               bbox_to_anchor=(0.01, 0.0), labelcolor=TEXT, handlelength=1.2)
+    fig.tight_layout(rect=(0, 0.06, 1, 0.88))
     fig.savefig(OUT / "3_removal.png", dpi=200)
 
 
