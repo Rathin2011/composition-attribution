@@ -30,8 +30,11 @@ def style(ax):
     ax.set_axisbelow(True)
 
 
+SHARED = "eval_own_fixed_L16x3.json"   # one setting for every task vector: layer 16, x3
+
+
 def own_task():
-    d = json.loads((config.RESULTS / "eval_own.json").read_text())
+    d = json.loads((config.RESULTS / SHARED).read_text())
     tasks = list(NAMES)
     series = [("no examples", "no_task_vector", GRAY), ("no examples + task vector", "task_vector", BLUE),
               ("10 examples", "10_examples", ORANGE)]
@@ -47,8 +50,8 @@ def own_task():
     ax.set_xticks(range(len(tasks)), labels, fontsize=9, color=TEXT)
     ax.set_ylim(0, 105)
     ax.set_ylabel("accuracy on its own task (%)", color=TEXT, fontsize=10)
-    ax.set_title("Each task vector does its own task", loc="left", fontsize=12, color=TEXT, pad=22)
-    ax.text(0, 1.02, "Task vector added to the final token of “Q: <input>\\nA:”. "
+    ax.set_title("Each task vector does its own task", loc="left", fontsize=12, color=TEXT, pad=34)
+    ax.text(0, 1.02, "Task vector added to the final token of “Q: <input>\\nA:”, after layer 16, ×3 (same for all).\n"
             "For random word → capital, any capital counts.", transform=ax.transAxes, fontsize=8.5, color=TEXT2)
     style(ax)
     ax.legend(frameon=False, fontsize=9, loc="upper left", bbox_to_anchor=(0, -0.2), ncol=3, labelcolor=TEXT)
@@ -57,5 +60,81 @@ def own_task():
     fig.savefig(OUT / "1_own_task.png", dpi=200)
 
 
+def on_landmark():
+    d = json.loads((config.RESULTS / "eval_landmark_fixed_L16x3.json").read_text())
+    rows = [("none", "no task vector"), ("random", "random direction")] + [(k, NAMES[k]) for k in NAMES]
+    classes = [("capital", "true capital", BLUE), ("country", "landmark's country", ORANGE),
+               ("city", "landmark's city", "#00a888"), ("other_capital", "another capital", "#f2a600"),
+               ("other", "other", "#d9d9d9")]
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    for i, (key, label) in enumerate(reversed(rows)):
+        left = 0.0
+        for cls, _, color in classes:
+            v = 100 * d["conditions"][key]["shares"][cls]
+            ax.barh(i, v, left=left, height=0.62, color=color, edgecolor="white", linewidth=1.5, zorder=2)
+            if v >= 7:
+                ax.text(left + v / 2, i, f"{v:.0f}", ha="center", va="center", fontsize=8.5,
+                        color="white" if cls in ("capital", "country") else TEXT)
+            left += v
+    ax.set_yticks(range(len(rows)), [lab for _, lab in reversed(rows)], fontsize=9.5, color=TEXT)
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("share of answers (%)", color=TEXT, fontsize=10)
+    ax.set_title("Only the landmark → capital task vector gives the right capital from a landmark",
+                 loc="left", fontsize=12, color=TEXT, pad=22)
+    ax.text(0, 1.02, f"Each task vector added to “Q: <landmark>\\nA:”, after layer 16, ×3. "
+            f"{d['n_test']} held-out landmarks, no examples.", transform=ax.transAxes, fontsize=8.5, color=TEXT2)
+    for sp in ("top", "right", "left", "bottom"):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(colors=TEXT2, length=0)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for _, _, c in classes]
+    ax.legend(handles, [l for _, l, _ in classes], frameon=False, fontsize=9, ncol=5, loc="upper left",
+              bbox_to_anchor=(0, -0.14), labelcolor=TEXT, handlelength=1.2)
+    fig.tight_layout()
+    fig.savefig(OUT / "2_on_landmark.png", dpi=200)
+
+
+def removal():
+    d = json.loads((config.RESULTS / "remove_tv.json").read_text())
+    C = d["conditions"]
+    rows = [("none", "nothing removed"), ("random", "random direction")] + [(k, NAMES[k]) for k in NAMES]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6), sharey=True)
+    h = 0.36
+    for ax, mode, title in ((axes[0], "mean", "set to its no-example mean"),
+                            (axes[1], "zero", "set to zero (projected out)")):
+        for i, (key, _) in enumerate(reversed(rows)):
+            c = C["none"] if key == "none" else C[f"{key}|{mode}"]
+            for j, (cls, color) in enumerate((("capital", BLUE), ("country", ORANGE))):
+                v = 100 * c["shares"][cls]
+                y = i + (0.5 - j) * (h + 0.04)
+                ax.barh(y, v, height=h, color=color, zorder=2)
+                ax.text(v + 1, y, f"{v:.0f}", va="center", fontsize=8, color=TEXT2)
+        ax.set_title(title, loc="left", fontsize=10, color=TEXT)
+        ax.set_xlim(0, 70)
+        ax.set_xlabel("share of answers (%)", fontsize=9.5, color=TEXT)
+        for sp in ("top", "right", "left"):
+            ax.spines[sp].set_visible(False)
+        ax.spines["bottom"].set_color(TEXT2)
+        ax.tick_params(colors=TEXT2, length=0)
+        ax.xaxis.grid(True, color=GRID, linewidth=0.8)
+        ax.set_axisbelow(True)
+    axes[0].set_yticks(range(len(rows)), [lab for _, lab in reversed(rows)], fontsize=9.5, color=TEXT)
+    fig.suptitle("Removing the landmark → capital task vector turns capital answers into country answers",
+                 x=0.01, ha="left", fontsize=12, color=TEXT, y=0.985)
+    fig.text(0.01, 0.915, f"Ten landmark → capital examples + a test landmark ({d['n_test']} landmarks). Each task vector's "
+             f"direction removed at the final token, layers {d['remove_from_layer']}–31.",
+             fontsize=8.5, color=TEXT2)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in (BLUE, ORANGE)]
+    fig.legend(handles, ["true capital", "landmark's country"], frameon=False, fontsize=9, ncol=2,
+               loc="lower left", bbox_to_anchor=(0.01, 0.0), labelcolor=TEXT)
+    fig.tight_layout(rect=(0, 0.06, 1, 0.92))
+    fig.savefig(OUT / "3_removal.png", dpi=200)
+
+
 if __name__ == "__main__":
-    own_task()
+    which = sys.argv[1:] or ["1", "2", "3"]
+    if "1" in which:
+        own_task()
+    if "2" in which:
+        on_landmark()
+    if "3" in which:
+        removal()

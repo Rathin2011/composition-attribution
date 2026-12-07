@@ -27,6 +27,7 @@ from model import Runner, load
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--fixed", default="", help="one shared setting for every task vector, e.g. 16x3")
     args = ap.parse_args()
     out = config.RESULTS / ("smoke" if args.smoke else "")
     t0 = time.time()
@@ -44,8 +45,12 @@ def main() -> None:
     rnd = torch.randn(R.d, generator=g).to(R.device)
     rnd = rnd / rnd.norm() * tvs["GF"].norm()
 
-    conds = {"none": {}, "random(GF setting)": {gl: gs * rnd}}
-    for k, v in tvs.items():
+    if args.fixed:
+        fl, fs = int(args.fixed.split("x")[0]), float(args.fixed.split("x")[1])
+        conds = {"none": {}, "random": {fl: fs * rnd}, **{k: {fl: fs * v} for k, v in tvs.items()}}
+    else:
+        conds = {"none": {}, "random(GF setting)": {gl: gs * rnd}}
+    for k, v in ({} if args.fixed else tvs).items():
         if k in chosen:
             conds[f"{k}(own L{chosen[k]['layer']} x{chosen[k]['scale']:g})"] = {chosen[k]["layer"]: chosen[k]["scale"] * v}
         conds[f"{k}(GF setting)"] = {gl: gs * v}
@@ -64,7 +69,8 @@ def main() -> None:
                                  "capital": r["GFx"], "country": r["Fx"], "city": cities[r["x"]]})
         res[c] = {"shares": {k: round(counts[k] / len(test), 3) for k in T.CLASSES}, "examples": examples}
         log(cond=c, **res[c]["shares"])
-    (out / "eval_landmark.json").write_text(json.dumps({"n_test": len(test), "conditions": res}, indent=1,
+    fn = out / (f"eval_landmark_fixed_L{args.fixed}.json" if args.fixed else "eval_landmark.json")
+    fn.write_text(json.dumps({"n_test": len(test), "setting": args.fixed or "own / GF", "conditions": res}, indent=1,
                                                        ensure_ascii=False))
     log(phase="done")
 
