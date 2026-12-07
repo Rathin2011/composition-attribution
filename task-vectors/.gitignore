@@ -1,0 +1,4 @@
+results/
+logs/
+*.o[0-9]*
+__pycache__/

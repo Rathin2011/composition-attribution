@@ -1,0 +1,18 @@
+#!/bin/bash -l
+#$ -P buinlp
+#$ -N tv
+#$ -cwd
+#$ -j y
+#$ -pe omp 2
+#$ -l mem_per_core=8G
+#$ -l gpus=1
+#$ -l gpu_type=A40|A100|L40|L40S|A6000|H200|RTX6000ada
+#$ -l h_rt=03:00:00
+# Run one script on a GPU node. Usage: qsub -v SCRIPT=learn_tv.py,ARGS="--smoke" jobs/run.sge
+set -euo pipefail
+module load python3/3.12.4
+export HF_HOME="${HF_HOME:-/projectnb/buinlp/rathin/influence-composition/.cache/huggingface}"
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1
+PY="${PY:-/projectnb/buinlp/rathin/influence-composition/.venv/bin/python}"
+cd "${SGE_O_WORKDIR:-$(pwd)}"
+"$PY" "$SCRIPT" ${ARGS:-}
