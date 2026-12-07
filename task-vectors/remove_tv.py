@@ -29,6 +29,8 @@ from model import Runner, load
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--only", default="", help="answers only, for these conditions joined by +, e.g. none+GF|mean; "
+                    "saves every answer to remove_tv_answers.json")
     args = ap.parse_args()
     out = config.RESULTS / ("smoke" if args.smoke else "")
     t0 = time.time()
@@ -57,6 +59,8 @@ def main() -> None:
     for mode, base in (("mean", m), ("zero", zero)):
         for k, u in dirs.items():
             conds[f"{k}|{mode}"] = {"u": u, "m": base}
+    if args.only:
+        conds = {c: conds[c] for c in args.only.split("+")}
 
     cities = {r["x"]: T.own_city(R, r["x"]) for r in test}
     rng = random.Random(f"{config.SEED}:remove")
@@ -73,6 +77,10 @@ def main() -> None:
             ans = R.greedy(ids, remove=rem)
             cls = T.classify(ans, r, cities[r["x"]], capitals)
             counts[cls] += 1
+            if args.only:
+                examples.append({"landmark": r["x"], "capital": r["GFx"], "country": r["Fx"],
+                                 "city": cities[r["x"]], "answer": ans, "class": cls})
+                continue
             lp_cap += float(R.logp(ids, r["GFx"], remove=rem)[0])
             lp_cty += float(R.logp(ids, r["Fx"], remove=rem)[0])
             R.forward(ids, remove=rem, cap_resid=True)
@@ -83,6 +91,10 @@ def main() -> None:
             if len(examples) < 20:
                 examples.append({"landmark": r["x"], "answer": ans, "class": cls})
         n = len(test)
+        if args.only:
+            res[c] = {"shares": {k: round(counts[k] / n, 3) for k in T.CLASSES}, "answers": examples}
+            log(cond=c, **res[c]["shares"])
+            continue
         med = lambda v: sorted(v)[len(v) // 2]
         res[c] = {"shares": {k: round(counts[k] / n, 3) for k in T.CLASSES},
                   "mean_logp_capital": round(lp_cap / n, 3), "mean_logp_country": round(lp_cty / n, 3),
@@ -90,7 +102,7 @@ def main() -> None:
                   "median_rank_capital": {l: med(v) for l, v in ranks["capital"].items()},
                   "examples": examples}
         log(cond=c, **res[c]["shares"])
-    (out / "remove_tv.json").write_text(json.dumps({"n_test": len(test), "remove_from_layer": config.REMOVE_START,
+    (out / ("remove_tv_answers.json" if args.only else "remove_tv.json")).write_text(json.dumps({"n_test": len(test), "remove_from_layer": config.REMOVE_START,
                                                     "conditions": res}, indent=1, ensure_ascii=False))
     log(phase="done")
 

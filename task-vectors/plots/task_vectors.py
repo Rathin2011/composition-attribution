@@ -130,11 +130,50 @@ def removal():
     fig.savefig(OUT / "3_removal.png", dpi=200)
 
 
+def lens():
+    d = json.loads((config.RESULTS / "remove_tv.json").read_text())
+    C = d["conditions"]
+    lines = [("none", "nothing removed", "#4d4d4d"), ("GF|zero", "landmark → capital removed", BLUE),
+             ("F|zero", "landmark → country removed", ORANGE)]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.4), sharey=True)
+    for ax, key, title in ((axes[0], "median_rank_country", "country's rank"),
+                           (axes[1], "median_rank_capital", "capital's rank")):
+        for cond, label, color in lines:
+            r = C[cond][key]
+            ls = sorted(int(l) for l in r)
+            ax.plot(ls, [r[str(l)] for l in ls], color=color, linewidth=2, marker="o", markersize=5, label=label)
+        ax.set_yscale("log")
+        ax.set_ylim(2e5, 0.8)
+        ax.set_title(title, loc="left", fontsize=10.5, color=TEXT)
+        ax.set_xlabel("layer", fontsize=9.5, color=TEXT)
+        ax.set_xticks(ls)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+        for sp in ("left", "bottom"):
+            ax.spines[sp].set_color(TEXT2)
+        ax.tick_params(colors=TEXT2, length=0)
+        ax.yaxis.grid(True, color=GRID, linewidth=0.8)
+        ax.set_axisbelow(True)
+    axes[0].set_yticks([1, 10, 100, 1000, 10000, 100000], ["1", "10", "100", "1k", "10k", "100k"])
+    axes[0].set_ylabel("median rank (1 = top word)", fontsize=9.5, color=TEXT)
+    fig.suptitle("The country's rise can be removed without stopping the capital's",
+                 x=0.01, ha="left", fontsize=12, color=TEXT, y=0.985)
+    fig.text(0.01, 0.915, "Logit lens at the final token, ten landmark → capital examples + a test landmark "
+             f"({d['n_test']} landmarks). Direction projected out (set to zero) at layers {d['remove_from_layer']}–31.",
+             fontsize=8.5, color=TEXT2)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, frameon=False, fontsize=9, ncol=3, loc="lower left", bbox_to_anchor=(0.01, 0.0), labelcolor=TEXT)
+    fig.tight_layout(rect=(0, 0.06, 1, 0.92))
+    fig.savefig(OUT / "4_lens.png", dpi=200)
+
+
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["1", "2", "3"]
+    which = sys.argv[1:] or ["1", "2", "3", "4"]
     if "1" in which:
         own_task()
     if "2" in which:
         on_landmark()
     if "3" in which:
         removal()
+    if "4" in which:
+        lens()
